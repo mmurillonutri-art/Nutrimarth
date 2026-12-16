@@ -4,8 +4,9 @@ if (location.hostname.endsWith('github.io') && window.top !== window.self) {
 }
 {
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const card = t => `<div class="tip"><h4>${esc(t.titulo)}</h4><p>${esc(t.texto)}</p></div>`;
-  const fill = (id, list) => { document.getElementById(id).innerHTML = (Array.isArray(list) ? list.slice(0, 6) : []).map(card).join(''); };
+  const card = h => t => `<div class="tip"><${h}>${esc(t.titulo)}</${h}><p>${esc(t.texto)}</p></div>`;
+  // Los consejos de la semana van bajo el h2 (h3); los de GLP-1 van bajo su propio h3 (h4).
+  const fill = (id, list) => { document.getElementById(id).innerHTML = (Array.isArray(list) ? list.slice(0, 6) : []).map(card(id.endsWith('glp') ? 'h4' : 'h3')).join(''); };
   const fmt = f => {
     const [y, m, d] = String(f || '').split('-').map(Number);
     if (!y) return '';
@@ -14,17 +15,11 @@ if (location.hostname.endsWith('github.io') && window.top !== window.self) {
   fetch('tips.json', {cache:'no-store'}).then(r => r.json()).then(data => {
     fill('am-tips', data.adultoMayor?.consejos); fill('am-glp', data.adultoMayor?.glp1);
     fill('ad-tips', data.adultos?.consejos); fill('ad-glp', data.adultos?.glp1);
-    document.querySelectorAll('.fecha').forEach(el => el.textContent = data.fecha ? 'Semana del ' + fmt(data.fecha) : '');
+    document.querySelectorAll('.fecha').forEach(el => el.textContent = data.fecha ? 'Semana del ' + fmt(data.fecha) + '.' : '');
   }).catch(() => {
-    ['am-tips','ad-tips'].forEach(id => document.getElementById(id).innerHTML = '<p>Los consejos de esta semana no cargaron. Intente de nuevo en un momento.</p>');
+    ['am-tips','ad-tips'].forEach(id => document.getElementById(id).innerHTML = '<p class="wait">Los consejos de esta semana no cargaron. Recargue la página en un momento para verlos.</p>');
+    ['am-glp','ad-glp'].forEach(id => document.getElementById(id).innerHTML = '');
   });
-
-  const svcs = [...document.querySelectorAll('.svc')];
-  svcs.forEach(b => b.addEventListener('click', () => {
-    const open = b.getAttribute('aria-expanded') !== 'true';
-    svcs.forEach(o => { o.setAttribute('aria-expanded', 'false'); document.getElementById(o.getAttribute('aria-controls')).hidden = true; });
-    if (open) { b.setAttribute('aria-expanded', 'true'); const p = document.getElementById(b.getAttribute('aria-controls')); p.hidden = false; }
-  }));
 
   const tabs = [...document.querySelectorAll('[role=tab]')];
   const show = id => {
@@ -37,8 +32,10 @@ if (location.hostname.endsWith('github.io') && window.top !== window.self) {
   tabs.forEach((t, i) => {
     t.addEventListener('click', () => show(t.id));
     t.addEventListener('keydown', e => {
-      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-      const nx = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+      const to = {ArrowRight: i + 1, ArrowLeft: i - 1 + tabs.length, Home: 0, End: tabs.length - 1}[e.key];
+      if (to === undefined) return;
+      e.preventDefault();
+      const nx = tabs[to % tabs.length];
       show(nx.id); nx.focus();
     });
   });
@@ -47,4 +44,15 @@ if (location.hostname.endsWith('github.io') && window.top !== window.self) {
     else if (location.hash === '#adultos-mayores') { show('t-am'); document.getElementById('consejos').scrollIntoView(); }
   };
   window.addEventListener('hashchange', route); route();
+
+  // El botón flotante de WhatsApp se oculta cuando ya se ven los botones para escribir o el pie de página, para no taparlos.
+  const fab = document.querySelector('.fab');
+  if (fab && 'IntersectionObserver' in window) {
+    const seen = new Set();
+    const io = new IntersectionObserver(entries => {
+      entries.forEach(e => e.isIntersecting ? seen.add(e.target) : seen.delete(e.target));
+      fab.classList.toggle('away', seen.size > 0);
+    });
+    ['agendar', 'contacto', 'pie'].forEach(id => { const el = document.getElementById(id); if (el) io.observe(el); });
+  }
 }
